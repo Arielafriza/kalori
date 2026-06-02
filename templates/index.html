@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NutriScan AI</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { 
+            font-family: 'Poppins', sans-serif; 
+            background-color: #f4f7f6; 
+            color: #2c3e50;
+        }
+        /* Header bergaya aplikasi mobile */
+        .app-header {
+            background: #ffffff;
+            padding: 20px 15px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.05);
+            border-radius: 0 0 24px 24px;
+            margin-bottom: 25px;
+        }
+        /* Frame kamera melengkung layaknya native app */
+        #video-container {
+            position: relative;
+            width: 100%;
+            max-width: 100%;
+            background-color: #000;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+            border: 4px solid #ffffff;
+        }
+        #video { width: 100%; display: block; object-fit: cover; }
+        #canvas { display: none; }
+        
+        /* Tombol utama */
+        .btn-scan {
+            border-radius: 50px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            padding: 14px 20px;
+            box-shadow: 0 8px 20px rgba(40, 167, 69, 0.3);
+            transition: all 0.3s ease;
+        }
+        .btn-scan:active { transform: scale(0.95); }
+
+        /* Kartu Hasil Deteksi */
+        .result-card {
+            border-radius: 24px;
+            border: none;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.08);
+            overflow: hidden;
+            background: #ffffff;
+        }
+        .gizi-box {
+            background: #f8f9fa;
+            border-radius: 16px;
+            border: 1px solid #eef0f2;
+            padding: 10px 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-header text-center">
+        <h3 class="mb-0 fw-bold text-success">🥗 NutriScan AI</h3>
+        <small class="text-muted">Deteksi Kalori & Gizi Makanan</small>
+    </div>
+
+    <div class="container pb-5" style="max-width: 480px;">
+        <div id="video-container" class="mb-4">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div class="d-grid gap-2 mb-4">
+            <button id="snap-btn" class="btn btn-success btn-lg btn-scan text-white">
+                📸 Scan Makanan Sekarang
+            </button>
+        </div>
+
+        {% if hasil %}
+        <div class="result-card mx-auto mt-4">
+            <div class="card-body p-4 text-center">
+                <h6 class="text-muted text-uppercase fw-bold mb-1" style="font-size: 0.8rem;">Terdeteksi</h6>
+                <h4 class="fw-bold text-primary mb-3">{{ hasil.makanan }}</h4>
+                
+                <h2 class="fw-bold text-danger mb-0">{{ hasil.kalori }}</h2>
+                <p class="text-muted mb-4">Kilokalori (Kkal)</p>
+                
+                <h6 class="fw-bold text-secondary mb-3 text-start">Makronutrien:</h6>
+                <div class="row text-center mb-4 g-2">
+                    <div class="col-4">
+                        <div class="gizi-box">
+                            <span class="d-block text-muted" style="font-size: 0.75rem;">Protein</span>
+                            <strong class="text-dark">{{ hasil.protein }}g</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="gizi-box">
+                            <span class="d-block text-muted" style="font-size: 0.75rem;">Karbo</span>
+                            <strong class="text-dark">{{ hasil.karbo }}g</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="gizi-box">
+                            <span class="d-block text-muted" style="font-size: 0.75rem;">Lemak</span>
+                            <strong class="text-dark">{{ hasil.lemak }}g</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <small class="text-muted">Akurasi AI: {{ hasil.confidence }}%</small>
+                    <a href="/" class="btn btn-outline-secondary btn-sm" style="border-radius: 20px;">🔄 Ulangi</a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const snapBtn = document.getElementById('snap-btn');
+
+        // Mengatur resolusi ideal untuk kamera HP
+        const constraints = {
+            video: { 
+                facingMode: "environment",
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            }
+        };
+
+        navigator.mediaDevices.getUserMedia(constraints)
+            .then(function(stream) {
+                video.srcObject = stream;
+            })
+            .catch(function(err) {
+                console.error("Error:", err);
+                alert("Izinkan akses kamera untuk menggunakan aplikasi ini.");
+            });
+
+        snapBtn.addEventListener('click', function() {
+            snapBtn.innerHTML = "⏳ AI Sedang Bekerja...";
+            snapBtn.classList.replace('btn-success', 'btn-warning');
+            snapBtn.disabled = true;
+
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob(function(blob) {
+                const formData = new FormData();
+                formData.append('file', blob, 'foto_makanan.jpg');
+
+                fetch('/', { method: 'POST', body: formData })
+                .then(response => response.text())
+                .then(html => {
+                    document.open();
+                    document.write(html);
+                    document.close();
+                })
+                .catch(error => {
+                    alert("Terjadi kesalahan koneksi.");
+                    snapBtn.innerHTML = "📸 Scan Makanan Sekarang";
+                    snapBtn.classList.replace('btn-warning', 'btn-success');
+                    snapBtn.disabled = false;
+                });
+            }, 'image/jpeg');
+        });
+    </script>
+</body>
+</html>
